@@ -42,12 +42,11 @@ export const CATEGORY_STYLES: Record<MaterialCategory, string> = {
 };
 
 export const EXAM_LABELS: Record<ExamType, string> = {
-  UNIT_TEST: "Unit Test",
-  MIDTERM: "Midterm",
-  PRELIM: "Prelim",
-  FINAL: "Final",
-  PRACTICE: "Practice",
-  OTHER: "Other",
+  MAINS: "Mains", 
+  ADV: "Advance", 
+  SPEED: "Speedtest", 
+  IPE: "IPE", 
+  OTHER: "Other"
 };
 
 export const AUDIT_ACTIONS = [

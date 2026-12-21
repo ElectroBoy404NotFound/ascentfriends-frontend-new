@@ -168,7 +168,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
         <footer className="border-t bg-[#f8f9fa] px-6 py-4 text-sm text-muted-foreground">
-          Made with <span className="text-[#e63946]">&#10084;</span> by an SOS
+          Made for ASB @ AMC
         </footer>
       </div>
     </div>

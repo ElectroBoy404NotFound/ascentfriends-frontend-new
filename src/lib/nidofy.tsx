@@ -3,7 +3,7 @@
 // so tokens are kept in localStorage and refreshed transparently on expiry.
 import type { LoginResponse } from "@/lib/types";
 
-export const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? "").replace(/\/$/, "");
+export const API_BASE = "https://api.ascentstudyhub.dev.nikunjdoke.in";
 
 const TOKEN_KEY = "studyhub.jwt";
 const REFRESH_KEY = "studyhub.refresh";
@@ -111,11 +111,20 @@ async function parse<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  get: <T>(path: string) => send("GET", path).then((r) => parse<T>(r)),
-  post: <T>(path: string, json?: unknown) => send("POST", path, { json: json ?? {} }).then((r) => parse<T>(r)),
-  put: <T>(path: string, json: unknown) => send("PUT", path, { json }).then((r) => parse<T>(r)),
-  del: <T>(path: string) => send("DELETE", path).then((r) => parse<T>(r)),
-  form: <T>(path: string, form: FormData) => send("POST", path, { form }).then((r) => parse<T>(r)),
+  get: <T,>(path: string) => send("GET", path).then((r) => parse<T>(r)),
+
+  post: <T,>(path: string, json?: unknown) =>
+    send("POST", path, { json: json ?? {} }).then((r) => parse<T>(r)),
+
+  put: <T,>(path: string, json: unknown) =>
+    send("PUT", path, { json }).then((r) => parse<T>(r)),
+
+  del: <T,>(path: string) =>
+    send("DELETE", path).then((r) => parse<T>(r)),
+
+  form: <T,>(path: string, form: FormData) =>
+    send("POST", path, { form }).then((r) => parse<T>(r)),
+
   blob: async (path: string): Promise<Blob> => {
     const r = await send("GET", path);
     if (!r.ok) return fail(r);
@@ -124,12 +133,16 @@ export const api = {
 };
 
 /** Builds "?a=1&b=2", skipping empty values. */
-export function qs(params: Record<string, string | number | boolean | null | undefined>): string {
+export function qs(
+  params: Record<string, string | number | boolean | null | undefined>
+): string {
   const sp = new URLSearchParams();
+
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === "") continue;
     sp.set(k, String(v));
   }
+
   const s = sp.toString();
   return s ? `?${s}` : "";
 }
@@ -138,10 +151,12 @@ export function qs(params: Record<string, string | number | boolean | null | und
 export async function downloadFile(url: string, name: string) {
   const blob = await api.blob(`${url}?download=true`);
   const href = URL.createObjectURL(blob);
+
   const a = document.createElement("a");
   a.href = href;
   a.download = name;
   a.click();
+
   setTimeout(() => URL.revokeObjectURL(href), 5000);
 }
 
@@ -150,6 +165,7 @@ export async function openFile(url: string) {
   const win = window.open("", "_blank");
   const blob = await api.blob(url);
   const href = URL.createObjectURL(blob);
+
   if (win) win.location.href = href;
   else window.location.href = href;
 }

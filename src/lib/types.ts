@@ -87,7 +87,7 @@ export interface Material {
   updatedAt: string;
 }
 
-export type ExamType = "UNIT_TEST" | "MIDTERM" | "PRELIM" | "FINAL" | "PRACTICE" | "OTHER";
+export type ExamType = "MAINS" | "ADV" | "SPEED" | "IPE" | "OTHER";
 export type PageKind = "QUESTION_PAPER" | "SOLUTION_KEY";
 
 export interface TestPaperPage {
