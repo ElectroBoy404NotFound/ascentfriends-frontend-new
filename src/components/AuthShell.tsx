@@ -23,7 +23,7 @@ export default function AuthShell({ title, subtitle, children, footer }: {
         </div>
       </main>
       <footer className="py-4 text-center text-sm text-muted-foreground">
-        Made with <span className="text-[#e63946]">&#10084;</span> by an SOS
+        Made for ASB @ AMC
       </footer>
     </div>
   );

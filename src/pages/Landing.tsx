@@ -76,7 +76,7 @@ export default function Landing() {
       </section>
 
       <footer className="mt-auto bg-nav py-5">
-        <div className="mx-auto max-w-6xl px-6 text-sm text-white lg:px-10">Made with <span className="text-[#e63946]">&#10084;</span> by an SOS</div>
+        <div className="mx-auto max-w-6xl px-6 text-sm text-white lg:px-10">Made by AMC Students for ASB</div>
       </footer>
     </div>
   );
