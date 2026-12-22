@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,16 +8,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader, Panel } from "@/components/common";
 import { EXAM_OPTIONS, FormRow, SimpleSelect, refreshData } from "@/components/content";
 import { ImageQueue } from "@/components/ImageQueue";
+import { CoveragePicker, coverageBody, type Coverage } from "@/components/CoveragePicker";
 import { api, errMsg } from "@/lib/nidofy";
 import { useUploadQueue } from "@/lib/useUploadQueue";
-import type { Subject, TestPaper } from "@/lib/types";
+import type { TestPaper } from "@/lib/types";
 
 export default function TestPaperNew() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const subjects = useQuery({ queryKey: ["subjects"], queryFn: () => api.get<Subject[]>("/subjects") });
+  const [coverage, setCoverage] = useState<Coverage>((): Coverage => {
+    const id = Number(params.get("subjectId"));
+    return id ? { [id]: [] } : {};
+  });
   const [f, setF] = useState({
-    subjectId: params.get("subjectId") ?? "", title: "", examType: "UNIT_TEST", academicYear: "", examDate: "", maxMarks: "", description: "",
+    title: "", examType: "UNIT_TEST", academicYear: "", examDate: "", maxMarks: "", description: "",
   });
   const paper = useUploadQueue();
   const key = useUploadQueue();
@@ -28,14 +31,17 @@ export default function TestPaperNew() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!f.subjectId) return toast.error("Pick a subject");
+    const { subjectIds, chapterIds } = coverageBody(coverage);
+    if (!subjectIds.length) return toast.error("Pick at least one subject");
     if (!paper.items.length && !key.items.length) return toast.error("Add at least one page image");
     if (!paper.ready || !key.ready) return toast.error("Wait for uploads to finish, and retry or remove failed ones");
     setPending(true);
     paper.hold(true);
     key.hold(true);
     try {
-      const t = await api.post<TestPaper>(`/subjects/${f.subjectId}/testpapers`, {
+      const t = await api.post<TestPaper>(`/subjects/${subjectIds[0]}/testpapers`, {
+        subjectIds,
+        chapterIds,
         title: f.title.trim(),
         examType: f.examType,
         academicYear: f.academicYear.trim() || null,
@@ -63,15 +69,7 @@ export default function TestPaperNew() {
       <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr]" data-testid="testpaper-upload-form">
         <Panel title="Details">
           <div className="space-y-4">
-            <FormRow label="Subject">
-              <SimpleSelect
-                value={f.subjectId}
-                onChange={(v) => setF({ ...f, subjectId: v })}
-                options={(subjects.data ?? []).map((s) => ({ value: String(s.id), label: s.name }))}
-                placeholder="Choose subject…"
-                testid="testpaper-subject-select"
-              />
-            </FormRow>
+            <CoveragePicker value={coverage} onChange={setCoverage} testid="testpaper-coverage" />
             <FormRow label="Title"><Input required maxLength={200} placeholder="Unit Test 2 - Algebra" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="testpaper-title-input" /></FormRow>
             <div className="grid grid-cols-2 gap-3">
               <FormRow label="Exam type"><SimpleSelect value={f.examType} onChange={(v) => setF({ ...f, examType: v })} options={EXAM_OPTIONS} testid="testpaper-examtype-select" /></FormRow>

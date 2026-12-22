@@ -72,7 +72,7 @@ export default function AdminContent() {
           </TabsContent>
           <TabsContent value="papers">
             <Rows q={papers} kind="testpaper" rows={(papers.data?.items ?? []).map((t) => ({
-              id: t.id, to: `/test-papers/${t.id}`, title: t.title, sub: `${EXAM_LABELS[t.examType]} · ${t.subjectName}`,
+              id: t.id, to: `/test-papers/${t.id}`, title: t.title, sub: `${EXAM_LABELS[t.examType]} · ${t.subjects.map((s) => s.name).join(", ")}`,
               by: t.uploadedBy, at: t.createdAt, del: `/testpapers/${t.id}`, label: "Test paper",
             }))} />
           </TabsContent>

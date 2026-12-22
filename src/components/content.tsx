@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CoveragePicker, coverageBody, type Coverage } from "@/components/CoveragePicker";
 import { displayName } from "@/lib/auth";
 import { api, errMsg } from "@/lib/nidofy";
 import { queryClient } from "@/lib/queryClient";
@@ -193,19 +194,25 @@ export function TestPaperEditDialog({ open, onOpenChange, paper }: { open: boole
     title: paper.title, examType: paper.examType as string, academicYear: paper.academicYear ?? "", examDate: paper.examDate ?? "",
     maxMarks: paper.maxMarks ? String(paper.maxMarks) : "", description: paper.description ?? "",
   });
+  const [coverage, setCoverage] = useState<Coverage>(() =>
+    Object.fromEntries(paper.subjects.map((s) => [s.id, paper.chapters.filter((c) => c.subjectId === s.id).map((c) => c.id)])),
+  );
   const { pending, run } = useSubmit(() => onOpenChange(false));
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!Object.keys(coverage).length) return void toast.error("Pick at least one subject");
     void run(() => api.put(`/testpapers/${paper.id}`, {
+      ...coverageBody(coverage),
       title: f.title.trim(), examType: f.examType, academicYear: f.academicYear || null, examDate: f.examDate || null,
       maxMarks: f.maxMarks ? Number(f.maxMarks) : null, description: f.description || null,
     }), "Test paper updated");
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="testpaper-edit-dialog">
+      <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid="testpaper-edit-dialog">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader><DialogTitle>Edit test paper</DialogTitle></DialogHeader>
+          <CoveragePicker value={coverage} onChange={setCoverage} testid="testpaper-edit-coverage" />
           <FormRow label="Title"><Input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} data-testid="testpaper-edit-title-input" /></FormRow>
           <div className="grid grid-cols-2 gap-3">
             <FormRow label="Exam type"><SimpleSelect value={f.examType} onChange={(v) => setF({ ...f, examType: v })} options={EXAM_OPTIONS} testid="testpaper-edit-examtype-select" /></FormRow>
@@ -256,7 +263,7 @@ export function TestPaperRow({ t }: { t: TestPaper }) {
           {t.academicYear && <span className="rounded bg-[#e9ecef] px-2 py-0.5 text-[11px] font-semibold text-[#495057]">{t.academicYear}</span>}
         </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
-          {t.subjectName}{t.maxMarks ? ` · ${t.maxMarks} marks` : ""} · by {displayName(t.uploadedBy)} · {fmtAgo(t.createdAt)}
+          {t.subjects.map((s) => s.name).join(", ")}{t.chapters.length ? ` · ${t.chapters.length} chapter${t.chapters.length === 1 ? "" : "s"}` : ""}{t.maxMarks ? ` · ${t.maxMarks} marks` : ""} · by {displayName(t.uploadedBy)} · {fmtAgo(t.createdAt)}
         </div>
       </div>
       <div className="flex shrink-0 gap-1.5 text-xs">

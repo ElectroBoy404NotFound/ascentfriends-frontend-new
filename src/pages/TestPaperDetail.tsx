@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Download, Loader2, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -107,7 +107,7 @@ export default function TestPaperDetail() {
     <>
       <PageHeader
         title={t.title}
-        crumbs={[{ label: "Test papers", to: "/test-papers" }, { label: t.subjectName, to: `/subjects/${t.subjectId}` }, { label: t.title }]}
+        crumbs={[{ label: "Test papers", to: "/test-papers" }, ...(t.subjects.length === 1 ? [{ label: t.subjectName, to: `/subjects/${t.subjectId}` }] : []), { label: t.title }]}
         actions={mine && (
           <>
             <Button variant="outline" onClick={() => setEditing(true)} data-testid="edit-testpaper-button"><Pencil /> Edit</Button>
@@ -123,6 +123,16 @@ export default function TestPaperDetail() {
         <span>· by <b className="text-foreground">{displayName(t.uploadedBy)}</b></span>
       </div>
       {t.description && <p className="mb-5 max-w-3xl">{t.description}</p>}
+      <div className="mb-5 space-y-2 text-sm" data-testid="testpaper-coverage">
+        {t.subjects.map((s) => (
+          <div key={s.id} className="flex flex-wrap items-center gap-1.5">
+            <Link to={`/subjects/${s.id}`} className="font-semibold text-primary">{s.name}</Link>
+            {t.chapters.filter((c) => c.subjectId === s.id).map((c) => (
+              <Link key={c.id} to={`/chapters/${c.id}`} className="rounded bg-[#e9ecef] px-2 py-0.5 text-xs">{c.chapterNumber}. {c.title}</Link>
+            ))}
+          </div>
+        ))}
+      </div>
 
       <Tabs defaultValue="paper">
         <TabsList>

@@ -108,6 +108,8 @@ export interface TestPaper {
   maxMarks: number | null;
   description: string | null;
   uploadedBy: UserSummary | null;
+  subjects: { id: number; name: string }[];
+  chapters: { id: number; subjectId: number; chapterNumber: number; title: string }[];
   questionPaperPages: TestPaperPage[];
   solutionKeyPages: TestPaperPage[];
   createdAt: string;
