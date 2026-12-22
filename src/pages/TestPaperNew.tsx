@@ -10,6 +10,7 @@ import { PageHeader, Panel } from "@/components/common";
 import { EXAM_OPTIONS, FormRow, SimpleSelect, refreshData } from "@/components/content";
 import { ImageQueue } from "@/components/ImageQueue";
 import { api, errMsg } from "@/lib/nidofy";
+import { useUploadQueue } from "@/lib/useUploadQueue";
 import type { Subject, TestPaper } from "@/lib/types";
 
 export default function TestPaperNew() {
@@ -19,30 +20,37 @@ export default function TestPaperNew() {
   const [f, setF] = useState({
     subjectId: params.get("subjectId") ?? "", title: "", examType: "UNIT_TEST", academicYear: "", examDate: "", maxMarks: "", description: "",
   });
-  const [paper, setPaper] = useState<File[]>([]);
-  const [key, setKey] = useState<File[]>([]);
+  const paper = useUploadQueue();
+  const key = useUploadQueue();
+  const uploading = paper.uploading + key.uploading;
+  const failed = paper.failed + key.failed;
   const [pending, setPending] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!f.subjectId) return toast.error("Pick a subject");
-    if (!paper.length && !key.length) return toast.error("Add at least one page image");
-    const fd = new FormData();
-    fd.append("title", f.title.trim());
-    fd.append("examType", f.examType);
-    if (f.academicYear) fd.append("academicYear", f.academicYear.trim());
-    if (f.examDate) fd.append("examDate", f.examDate);
-    if (f.maxMarks) fd.append("maxMarks", f.maxMarks);
-    if (f.description) fd.append("description", f.description);
-    paper.forEach((p) => fd.append("paperImages", p));
-    key.forEach((p) => fd.append("solutionImages", p));
+    if (!paper.items.length && !key.items.length) return toast.error("Add at least one page image");
+    if (!paper.ready || !key.ready) return toast.error("Wait for uploads to finish, and retry or remove failed ones");
     setPending(true);
+    paper.hold(true);
+    key.hold(true);
     try {
-      const t = await api.form<TestPaper>(`/subjects/${f.subjectId}/testpapers`, fd);
-      toast.success("Test paper uploaded");
+      const t = await api.post<TestPaper>(`/subjects/${f.subjectId}/testpapers`, {
+        title: f.title.trim(),
+        examType: f.examType,
+        academicYear: f.academicYear.trim() || null,
+        examDate: f.examDate || null,
+        maxMarks: f.maxMarks ? Number(f.maxMarks) : null,
+        description: f.description || null,
+        paperFileIds: paper.fileIds,
+        solutionFileIds: key.fileIds,
+      });
+      toast.success("Test paper saved");
       await refreshData();
       navigate(`/test-papers/${t.id}`);
     } catch (err) {
+      paper.hold(false);
+      key.hold(false);
       toast.error(errMsg(err));
     } finally {
       setPending(false);
@@ -75,16 +83,18 @@ export default function TestPaperNew() {
           </div>
         </Panel>
         <div className="space-y-6">
-          <Panel title={`Question paper pages (${paper.length})`}>
-            <ImageQueue files={paper} onChange={setPaper} testid="paper-images" />
+          <Panel title={`Question paper pages (${paper.items.length})`}>
+            <ImageQueue queue={paper} testid="paper-images" />
           </Panel>
-          <Panel title={`Solution key pages (${key.length})`}>
+          <Panel title={`Solution key pages (${key.items.length})`}>
             <p className="mb-3 text-sm text-muted-foreground">Optional — anyone can add the key later.</p>
-            <ImageQueue files={key} onChange={setKey} testid="solution-images" />
+            <ImageQueue queue={key} testid="solution-images" />
           </Panel>
-          <Button type="submit" size="lg" disabled={pending} data-testid="testpaper-submit-button">
-            {pending ? <Loader2 className="animate-spin" /> : <Upload />} Upload test paper
+          <Button type="submit" size="lg" disabled={pending || uploading > 0 || failed > 0} data-testid="testpaper-submit-button">
+            {pending || uploading > 0 ? <Loader2 className="animate-spin" /> : <Upload />}
+            {uploading > 0 ? `Uploading ${uploading} image${uploading === 1 ? "" : "s"}…` : "Submit test paper"}
           </Button>
+          {failed > 0 && <p className="text-sm text-[#dc3545]">Retry or remove the failed images before submitting.</p>}
         </div>
       </form>
     </>

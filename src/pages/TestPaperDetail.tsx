@@ -10,6 +10,7 @@ import { AuthImage, DeleteButton, Empty, ErrorNote, Loading, PageHeader } from "
 import { TestPaperEditDialog, refreshData } from "@/components/content";
 import { ImageQueue } from "@/components/ImageQueue";
 import { canManage, displayName, useMe } from "@/lib/auth";
+import { useUploadQueue } from "@/lib/useUploadQueue";
 import { api, downloadFile, errMsg } from "@/lib/nidofy";
 import { EXAM_LABELS, fmtDate } from "@/lib/format";
 import type { PageKind, TestPaper, TestPaperPage } from "@/lib/types";
@@ -20,7 +21,7 @@ export default function TestPaperDetail() {
   const { data: me } = useMe();
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState<PageKind | null>(null);
-  const [newPages, setNewPages] = useState<File[]>([]);
+  const newPages = useUploadQueue();
   const [busy, setBusy] = useState(false);
   const [viewer, setViewer] = useState<{ pages: TestPaperPage[]; i: number } | null>(null);
   const q = useQuery({ queryKey: ["testpaper", id], queryFn: () => api.get<TestPaper>(`/testpapers/${id}`) });
@@ -30,19 +31,22 @@ export default function TestPaperDetail() {
   const t = q.data;
   const mine = canManage(me, t.uploadedBy);
 
+  const closeAdding = () => {
+    setAdding(null);
+    newPages.reset();
+  };
+
   const upload = async () => {
-    if (!adding || !newPages.length) return;
-    const fd = new FormData();
-    fd.append("kind", adding);
-    newPages.forEach((p) => fd.append("images", p));
+    if (!adding || !newPages.items.length || !newPages.ready) return;
     setBusy(true);
+    newPages.hold(true);
     try {
-      await api.form(`/testpapers/${t.id}/pages`, fd);
+      await api.post(`/testpapers/${t.id}/pages`, { kind: adding, fileIds: newPages.fileIds });
       toast.success("Pages added");
+      closeAdding();
       await refreshData();
-      setAdding(null);
-      setNewPages([]);
     } catch (e) {
+      newPages.hold(false);
       toast.error(errMsg(e));
     } finally {
       setBusy(false);
@@ -73,7 +77,7 @@ export default function TestPaperDetail() {
   const grid = (pages: TestPaperPage[], kind: PageKind) => (
     <div>
       <div className="mb-3 flex justify-end">
-        <Button size="sm" variant="outline" onClick={() => { setNewPages([]); setAdding(kind); }} data-testid={`add-pages-${kind.toLowerCase()}`}>
+        <Button size="sm" variant="outline" onClick={() => setAdding(kind)} data-testid={`add-pages-${kind.toLowerCase()}`}>
           <Plus /> Add {kind === "SOLUTION_KEY" ? "solution key" : "question"} pages
         </Button>
       </div>
@@ -129,13 +133,13 @@ export default function TestPaperDetail() {
         <TabsContent value="key" className="mt-4">{grid(t.solutionKeyPages, "SOLUTION_KEY")}</TabsContent>
       </Tabs>
 
-      <Dialog open={!!adding} onOpenChange={(o) => !o && setAdding(null)}>
+      <Dialog open={!!adding} onOpenChange={(o) => !o && !busy && closeAdding()}>
         <DialogContent className="sm:max-w-2xl" data-testid="add-pages-dialog">
           <DialogHeader><DialogTitle>Add {adding === "SOLUTION_KEY" ? "solution key" : "question paper"} pages</DialogTitle></DialogHeader>
-          <ImageQueue files={newPages} onChange={setNewPages} testid="new-pages" />
+          <ImageQueue queue={newPages} testid="new-pages" />
           <DialogFooter>
-            <Button onClick={upload} disabled={busy || !newPages.length} data-testid="add-pages-submit-button">
-              {busy && <Loader2 className="animate-spin" />} Upload {newPages.length || ""} page{newPages.length === 1 ? "" : "s"}
+            <Button onClick={upload} disabled={busy || !newPages.items.length || !newPages.ready} data-testid="add-pages-submit-button">
+              {busy && <Loader2 className="animate-spin" />} {newPages.uploading ? "Uploading…" : `Save ${newPages.items.length || ""} page${newPages.items.length === 1 ? "" : "s"}`}
             </Button>
           </DialogFooter>
         </DialogContent>

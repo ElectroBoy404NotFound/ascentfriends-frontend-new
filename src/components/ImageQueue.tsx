@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Camera, ImagePlus, Loader2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Camera, Check, ImagePlus, Loader2, RotateCw, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { UploadQueue } from "@/lib/useUploadQueue";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 
@@ -99,23 +101,14 @@ export function CameraDialog({ open, onOpenChange, onCapture, testid }: {
   );
 }
 
-/** Ordered list of image pages from the file picker and/or camera. Order = page order. */
-export function ImageQueue({ files, onChange, testid }: { files: File[]; onChange: (f: File[]) => void; testid: string }) {
+/** Image pages from the file picker and/or camera, each uploaded as soon as it is added. Order = page order. */
+export function ImageQueue({ queue, testid }: { queue: UploadQueue; testid: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [cam, setCam] = useState(false);
-  const filesRef = useRef(files);
-  useEffect(() => {
-    filesRef.current = files;
-  }, [files]);
-  const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
-  useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p)), [previews]);
+  const { items } = queue;
 
-  const move = (i: number, d: number) => {
-    const j = i + d;
-    if (j < 0 || j >= files.length) return;
-    const next = [...files];
-    [next[i], next[j]] = [next[j], next[i]];
-    onChange(next);
+  const add = (files: File[]) => {
+    if (queue.add(files) > 0) toast.error("At most 20 pages at once");
   };
 
   return (
@@ -136,39 +129,52 @@ export function ImageQueue({ files, onChange, testid }: { files: File[]; onChang
           data-testid={`${testid}-file-input`}
           onChange={(e) => {
             const picked = Array.from(e.target.files ?? []);
-            if (picked.length) onChange([...files, ...picked]);
+            if (picked.length) add(picked);
             e.target.value = "";
           }}
         />
       </div>
-      {files.length > 0 && (
+      {items.length > 0 && (
         <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-          {files.map((f, i) => (
-            <div key={previews[i]} className="group relative animate-pop overflow-hidden rounded border bg-muted" data-testid={`${testid}-item-${i}`}>
-              <img src={previews[i]} alt={f.name} className="aspect-[3/4] w-full object-cover" />
+          {items.map((item, i) => (
+            <div key={item.key} className="group relative animate-pop overflow-hidden rounded border bg-muted" data-testid={`${testid}-item-${i}`}>
+              <img src={item.preview} alt={item.file.name} className="aspect-[3/4] w-full object-cover" />
               <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 text-[11px] font-semibold text-white">p{i + 1}</span>
-              <button type="button" onClick={() => onChange(files.filter((_, k) => k !== i))} className="absolute right-1 top-1 grid size-6 place-items-center rounded bg-black/70 text-white transition-colors hover:bg-[#dc3545]" data-testid={`${testid}-remove-${i}`} aria-label="Remove">
+
+              {(item.status === "queued" || item.status === "uploading") && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/50 px-2 text-xs font-semibold text-white" data-testid={`${testid}-progress-${i}`}>
+                  <span>{item.status === "queued" ? "Waiting" : item.progress < 100 ? `${item.progress}%` : "Processing"}</span>
+                  <div role="progressbar" aria-label={`Uploading page ${i + 1}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.progress} className="h-1.5 w-full overflow-hidden rounded-full bg-white/30">
+                    <div className="h-full bg-white transition-[width]" style={{ width: `${item.progress}%` }} />
+                  </div>
+                </div>
+              )}
+              {item.status === "error" && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-[#dc3545]/85 px-1.5 text-center text-[11px] text-white" data-testid={`${testid}-error-${i}`}>
+                  <span className="line-clamp-4">{item.error}</span>
+                  <button type="button" onClick={() => queue.retry(item.key)} className="flex items-center gap-1 rounded bg-white px-2 py-0.5 font-semibold text-black">
+                    <RotateCw className="size-3" /> Retry
+                  </button>
+                </div>
+              )}
+              {item.status === "done" && (
+                <span className="absolute bottom-8 right-1 grid size-5 place-items-center rounded-full bg-[#198754] text-white" aria-label="Uploaded">
+                  <Check className="size-3" />
+                </span>
+              )}
+
+              <button type="button" onClick={() => queue.remove(item.key)} className="absolute right-1 top-1 grid size-6 place-items-center rounded bg-black/70 text-white transition-colors hover:bg-[#dc3545]" data-testid={`${testid}-remove-${i}`} aria-label="Remove">
                 <X className="size-3.5" />
               </button>
               <div className="absolute inset-x-1 bottom-1 flex justify-between opacity-0 transition-opacity group-hover:opacity-100">
-                <button type="button" onClick={() => move(i, -1)} className="grid size-6 place-items-center rounded bg-white/90" aria-label="Move left"><ArrowLeft className="size-3.5" /></button>
-                <button type="button" onClick={() => move(i, 1)} className="grid size-6 place-items-center rounded bg-white/90" aria-label="Move right"><ArrowRight className="size-3.5" /></button>
+                <button type="button" onClick={() => queue.move(i, -1)} className="grid size-6 place-items-center rounded bg-white/90" aria-label="Move left"><ArrowLeft className="size-3.5" /></button>
+                <button type="button" onClick={() => queue.move(i, 1)} className="grid size-6 place-items-center rounded bg-white/90" aria-label="Move right"><ArrowRight className="size-3.5" /></button>
               </div>
             </div>
           ))}
         </div>
       )}
-      <CameraDialog
-        open={cam}
-        onOpenChange={setCam}
-        onCapture={(f) => {
-          // several quick snaps must append to the latest list, not the render-time one
-          const next = [...filesRef.current, f];
-          filesRef.current = next;
-          onChange(next);
-        }}
-        testid={`${testid}-camera`}
-      />
+      <CameraDialog open={cam} onOpenChange={setCam} onCapture={(f) => add([f])} testid={`${testid}-camera`} />
     </div>
   );
 }

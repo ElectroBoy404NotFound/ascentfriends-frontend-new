@@ -110,7 +110,39 @@ async function parse<T>(res: Response): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** fetch() can't report upload progress, so file uploads use XMLHttpRequest. */
+function xhrUpload(path: string, form: FormData, onProgress: (pct: number) => void, signal: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const aborted = () => new DOMException("Upload cancelled", "AbortError");
+    if (signal.aborted) return reject(aborted());
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}${path}`);
+    const t = session.token();
+    if (t) xhr.setRequestHeader("Authorization", `Bearer ${t}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => resolve(new Response(xhr.responseText || null, { status: xhr.status }));
+    xhr.onerror = () => reject(new Error("Network error. Check your connection and retry."));
+    xhr.onabort = () => reject(aborted());
+    signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
+}
+
 export const api = {
+  upload: async <T,>(path: string, form: FormData, onProgress: (pct: number) => void, signal: AbortSignal): Promise<T> => {
+    let res = await xhrUpload(path, form, onProgress, signal);
+    if ((res.status === 401 || res.status === 403) && session.token()) {
+      const b = (await res.clone().json().catch(() => null)) as { message?: string } | null;
+      if (res.status === 401 || /token|jwt|expired|signature/i.test(b?.message ?? "")) {
+        if (await tryRefresh()) res = await xhrUpload(path, form, onProgress, signal);
+        else session.clear();
+      }
+    }
+    return parse<T>(res);
+  },
+
   get: <T,>(path: string) => send("GET", path).then((r) => parse<T>(r)),
 
   post: <T,>(path: string, json?: unknown) =>
