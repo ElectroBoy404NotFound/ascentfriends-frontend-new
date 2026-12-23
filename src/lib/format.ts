@@ -4,18 +4,19 @@ import type { ExamType, MaterialCategory } from "@/lib/types";
 export function fmtDate(iso: string | null | undefined, pattern = "d MMM yyyy") {
   if (!iso) return "—";
   try {
-    return format(parseISO(iso), pattern);
+    return format(parseServer(iso), pattern);
   } catch {
     return iso;
   }
 }
 
 export const fmtDateTime = (iso: string | null | undefined) => fmtDate(iso, "d MMM yyyy, HH:mm");
+const parseServer = (iso: string) => parseISO(/T[\d:.]+$/.test(iso) ? `${iso}Z` : iso);
 
 export function fmtAgo(iso: string | null | undefined) {
   if (!iso) return "";
   try {
-    return formatDistanceToNow(parseISO(iso), { addSuffix: true });
+    return formatDistanceToNow(parseServer(iso), { addSuffix: true });
   } catch {
     return iso;
   }
