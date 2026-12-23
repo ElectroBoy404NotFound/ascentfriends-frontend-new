@@ -118,7 +118,7 @@ export default function AppLayout() {
         )}
         data-testid="sidebar"
       >
-        <nav className="flex-1 overflow-y-auto pb-4">
+        <nav className="flex-1 overflow-y-auto pb-4 [scrollbar-color:#495057_transparent] [scrollbar-width:thin]">
           {SECTIONS.filter((s) => !s.admin || me?.admin).map((s) => (
             <div key={s.heading}>
               <div className="px-4 pb-2 pt-6 text-[11px] font-bold uppercase tracking-wider text-white/25">{s.heading}</div>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -38,6 +38,14 @@ export default function Messages() {
   const missing = isNotFound(list.error);
   const items = [...(list.data?.items ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
+  // keep the newest message in view
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastId = items.at(-1)?.id;
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lastId]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (content.trim()) post.mutate(content.trim());
@@ -51,8 +59,8 @@ export default function Messages() {
           The message board isn't switched on in the backend yet. It will work as soon as <code className="font-mono">GET/POST /messages</code> is live.
         </div>
       )}
-      <Panel title="Batch chatter" className="max-w-3xl" testid="messages-panel">
-        <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1" data-testid="messages-list">
+      <Panel title="Batch chatter" testid="messages-panel">
+        <div ref={listRef} className="h-[55vh] space-y-3 overflow-y-auto pr-1" data-testid="messages-list">
           {list.isLoading ? <Loading /> : list.error && !missing ? <ErrorNote error={list.error} /> : !items.length ? <Empty text="No messages yet. Say hi!" /> : items.map((m) => {
             const own = m.author?.id === me?.id;
             return (
