@@ -1,3 +1,4 @@
+import { placeLabel } from "@/lib/place";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -66,7 +67,7 @@ export default function AdminContent() {
           </TabsContent>
           <TabsContent value="materials">
             <Rows q={materials} kind="material" rows={(materials.data?.items ?? []).map((m) => ({
-              id: m.id, to: `/materials/${m.id}`, title: m.title, sub: <><CategoryBadge c={m.category} /> {m.subjectName} / {m.chapterTitle}</>,
+              id: m.id, to: `/materials/${m.id}`, title: m.title, sub: <><CategoryBadge c={m.category} /> {placeLabel(m)}</>,
               by: m.uploadedBy, at: m.createdAt, del: `/materials/${m.id}`, label: "Material",
             }))} />
           </TabsContent>

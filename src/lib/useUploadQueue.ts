@@ -3,8 +3,7 @@ import { api, errMsg } from "@/lib/nidofy";
 import type { FileInfo } from "@/lib/types";
 
 const CONCURRENCY = 3;
-const MAX_FILES = 20; // same limits as the backend
-const MAX_BYTES = 15 * 1024 * 1024;
+const MB = 1024 * 1024; // limits below mirror the backend
 let nextKey = 0;
 
 export interface UploadItem {
@@ -22,7 +21,8 @@ const discard = (item: UploadItem) => {
 };
 
 /** Uploads each file in its own request as soon as it is added. List order = page order. */
-export function useUploadQueue() {
+export function useUploadQueue({ material = false } = {}) {
+  const max = material ? 100 : 20;
   const [items, setItems] = useState<UploadItem[]>([]);
   // The ref is the source of truth so async callbacks never see a stale list.
   const list = useRef<UploadItem[]>([]);
@@ -49,9 +49,9 @@ export function useUploadQueue() {
       patch(item.key, { status: "uploading", progress: 0, error: undefined });
 
       const form = new FormData();
-      form.append("image", item.file);
+      form.append(material ? "file" : "image", item.file);
       api
-        .upload<FileInfo>("/uploads", form, (progress) => patch(item.key, { progress }), ctrl.signal)
+        .upload<FileInfo>(material ? "/uploads?kind=material" : "/uploads", form, (progress) => patch(item.key, { progress }), ctrl.signal)
         .then((res) => {
           // removed while the server was still replying
           if (ctrl.signal.aborted) discard({ ...item, fileId: res.id });
@@ -65,27 +65,28 @@ export function useUploadQueue() {
           pump();
         });
     }
-  }, [patch]);
+  }, [patch, material]);
 
   const add = useCallback(
     (files: File[]) => {
-      const room = Math.max(0, MAX_FILES - list.current.length);
+      const room = Math.max(0, max - list.current.length);
       const added = files.slice(0, room).map((file): UploadItem => {
-        const tooBig = file.size > MAX_BYTES;
+        const limit = !material || file.type.startsWith("image/") ? 15 : 25;
+        const tooBig = file.size > limit * MB;
         return {
           key: `upload-${++nextKey}`,
           file,
           preview: URL.createObjectURL(file),
           status: tooBig ? "error" : "queued",
           progress: 0,
-          error: tooBig ? "Larger than 15 MB" : undefined,
+          error: tooBig ? `Larger than ${limit} MB` : undefined,
         };
       });
       commit([...list.current, ...added]);
       pump();
       return files.length - added.length; // how many didn't fit
     },
-    [commit, pump],
+    [commit, pump, max, material],
   );
 
   const remove = useCallback(
@@ -140,6 +141,7 @@ export function useUploadQueue() {
 
   return {
     items,
+    max,
     add,
     remove,
     retry,

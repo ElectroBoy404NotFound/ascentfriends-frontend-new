@@ -1,3 +1,4 @@
+import { placeLabel } from "@/lib/place";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, Clock, FileText, Palette, ShieldAlert } from "lucide-react";
@@ -73,7 +74,7 @@ function DashboardBody({ me }: { me: User }) {
                   <Link to={`/materials/${m.id}`} className="flex items-center gap-3 py-2.5 transition-colors hover:text-primary" data-testid={`dashboard-material-${m.id}`}>
                     <span className={cn("rounded px-2 py-0.5 text-[11px] font-semibold", CATEGORY_STYLES[m.category])}>{CATEGORY_LABELS[m.category]}</span>
                     <span className="min-w-0 flex-1 truncate font-medium">{m.title}</span>
-                    <span className="hidden truncate text-xs text-muted-foreground sm:inline">{m.subjectName} · {m.chapterTitle}</span>
+                    <span className="hidden truncate text-xs text-muted-foreground sm:inline">{placeLabel(m)}</span>
                     <span className="text-xs text-muted-foreground">{fmtAgo(m.createdAt)}</span>
                   </Link>
                 </li>

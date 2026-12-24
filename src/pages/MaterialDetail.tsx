@@ -1,12 +1,14 @@
-import { useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Download, ExternalLink, FileIcon, Loader2, Pencil, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AuthImage, DeleteButton, ErrorNote, Loading, PageHeader, Panel } from "@/components/common";
-import { CategoryBadge, MaterialDialog, refreshData } from "@/components/content";
+import { CategoryBadge, DOC_ACCEPT, MaterialDialog, refreshData } from "@/components/content";
+import { ImageQueue } from "@/components/ImageQueue";
+import { useUploadQueue } from "@/lib/useUploadQueue";
 import { canManage, displayName, useMe } from "@/lib/auth";
 import { api, downloadFile, errMsg, openFile } from "@/lib/nidofy";
 import { fmtDateTime, fmtSize } from "@/lib/format";
@@ -19,7 +21,8 @@ export default function MaterialDetail() {
   const [editing, setEditing] = useState(false);
   const [viewing, setViewing] = useState<FileInfo | null>(null);
   const [busy, setBusy] = useState(false);
-  const addRef = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
+  const queue = useUploadQueue({ material: true });
   const q = useQuery({ queryKey: ["material", id], queryFn: () => api.get<Material>(`/materials/${id}`) });
 
   if (q.isLoading) return <Loading />;
@@ -42,11 +45,25 @@ export default function MaterialDetail() {
     }
   };
 
-  const addFiles = (files: File[]) => {
-    if (!files.length) return;
-    const fd = new FormData();
-    files.forEach((f) => fd.append("files", f));
-    void act(() => api.form(`/materials/${m.id}/files`, fd), "Files added");
+  const closeAdding = () => {
+    setAdding(false);
+    queue.reset();
+  };
+
+  const saveFiles = async () => {
+    setBusy(true);
+    queue.hold(true);
+    try {
+      await api.post(`/materials/${m.id}/files`, { fileIds: queue.fileIds });
+      toast.success("Files added");
+      closeAdding();
+      await refreshData();
+    } catch (e) {
+      queue.hold(false);
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const removeMaterial = async () => {
@@ -66,8 +83,10 @@ export default function MaterialDetail() {
         title={m.title}
         crumbs={[
           { label: "Subjects", to: "/subjects" },
-          { label: m.subjectName, to: `/subjects/${m.subjectId}` },
-          { label: m.chapterTitle, to: `/chapters/${m.chapterId}` },
+          ...(m.chapters.length === 1 ? [
+            { label: m.subjectName, to: `/subjects/${m.subjectId}` },
+            { label: m.chapterTitle, to: `/chapters/${m.chapterId}` },
+          ] : []),
           { label: m.title },
         ]}
         actions={mine && (
@@ -81,6 +100,11 @@ export default function MaterialDetail() {
         <CategoryBadge c={m.category} />
         <span>by <b className="text-foreground">{displayName(m.uploadedBy)}</b></span>
         <span>· {fmtDateTime(m.createdAt)}</span>
+      </div>
+      <div className="mb-5 flex flex-wrap gap-1.5 text-xs" data-testid="material-chapters">
+        {m.chapters.map((c) => (
+          <Link key={c.id} to={`/chapters/${c.id}`} className="rounded bg-[#e9ecef] px-2 py-1">{c.subjectName}: {c.chapterNumber}. {c.title}</Link>
+        ))}
       </div>
       {m.description && <p className="mb-5 max-w-3xl" data-testid="material-description">{m.description}</p>}
 
@@ -96,10 +120,9 @@ export default function MaterialDetail() {
           testid="material-files-panel"
           actions={mine && (
             <>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => addRef.current?.click()} data-testid="add-files-button">
-                {busy ? <Loader2 className="animate-spin" /> : <Plus />} Add files
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setAdding(true)} data-testid="add-files-button">
+                <Plus /> Add files
               </Button>
-              <input ref={addRef} type="file" multiple className="hidden" data-testid="add-files-input" onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
             </>
           )}
         >
@@ -146,7 +169,17 @@ export default function MaterialDetail() {
           {viewing && <Button variant="outline" className="justify-self-start" onClick={() => downloadFile(viewing.url, viewing.name)} data-testid="image-viewer-download"><Download /> Download</Button>}
         </DialogContent>
       </Dialog>
-      {editing && <MaterialDialog open={editing} onOpenChange={setEditing} chapterId={m.chapterId} initial={m} />}
+      {editing && <MaterialDialog open={editing} onOpenChange={setEditing} chapterId={m.chapterId} subjectId={m.subjectId} initial={m} />}
+
+      <Dialog open={adding} onOpenChange={(o) => !o && !busy && closeAdding()}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="add-files-dialog">
+          <DialogHeader><DialogTitle>Add files</DialogTitle></DialogHeader>
+          <ImageQueue queue={queue} accept={DOC_ACCEPT} testid="add-files" />
+          <Button className="justify-self-end" disabled={busy || !queue.items.length || !queue.ready} onClick={saveFiles} data-testid="save-files-button">
+            {(busy || queue.uploading > 0) && <Loader2 className="animate-spin" />} {queue.uploading ? "Uploading…" : "Save files"}
+          </Button>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -76,6 +76,7 @@ export interface Material {
   chapterTitle: string;
   subjectId: number;
   subjectName: string;
+  chapters: { id: number; chapterNumber: number; title: string; subjectId: number; subjectName: string }[];
   title: string;
   description: string | null;
   hasText: boolean;

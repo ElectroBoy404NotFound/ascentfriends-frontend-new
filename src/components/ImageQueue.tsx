@@ -102,20 +102,20 @@ export function CameraDialog({ open, onOpenChange, onCapture, testid }: {
 }
 
 /** Image pages from the file picker and/or camera, each uploaded as soon as it is added. Order = page order. */
-export function ImageQueue({ queue, testid }: { queue: UploadQueue; testid: string }) {
+export function ImageQueue({ queue, testid, accept = IMAGE_ACCEPT }: { queue: UploadQueue; testid: string; accept?: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [cam, setCam] = useState(false);
   const { items } = queue;
 
   const add = (files: File[]) => {
-    if (queue.add(files) > 0) toast.error("At most 20 pages at once");
+    if (queue.add(files) > 0) toast.error(`At most ${queue.max} files`);
   };
 
   return (
     <div data-testid={testid}>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} data-testid={`${testid}-choose-button`}>
-          <ImagePlus /> Choose images
+          <ImagePlus /> {accept === IMAGE_ACCEPT ? "Choose images" : "Choose files"}
         </Button>
         <Button type="button" variant="outline" onClick={() => setCam(true)} data-testid={`${testid}-camera-button`}>
           <Camera /> Take photo
@@ -123,7 +123,7 @@ export function ImageQueue({ queue, testid }: { queue: UploadQueue; testid: stri
         <input
           ref={inputRef}
           type="file"
-          accept={IMAGE_ACCEPT}
+          accept={accept}
           multiple
           className="hidden"
           data-testid={`${testid}-file-input`}
@@ -135,10 +135,14 @@ export function ImageQueue({ queue, testid }: { queue: UploadQueue; testid: stri
         />
       </div>
       {items.length > 0 && (
-        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+        <div className="mt-3 grid max-h-[45vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4 md:grid-cols-6">
           {items.map((item, i) => (
             <div key={item.key} className="group relative animate-pop overflow-hidden rounded border bg-muted" data-testid={`${testid}-item-${i}`}>
-              <img src={item.preview} alt={item.file.name} className="aspect-[3/4] w-full object-cover" />
+              {item.file.type.startsWith("image/") ? (
+                <img src={item.preview} alt={item.file.name} className="aspect-[3/4] w-full object-cover" />
+              ) : (
+                <div className="grid aspect-[3/4] w-full place-items-center break-all p-2 text-center text-[11px]">{item.file.name}</div>
+              )}
               <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 text-[11px] font-semibold text-white">p{i + 1}</span>
 
               {(item.status === "queued" || item.status === "uploading") && (

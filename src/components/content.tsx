@@ -9,6 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CoveragePicker, coverageBody, type Coverage } from "@/components/CoveragePicker";
 import { displayName } from "@/lib/auth";
+import { placeLabel } from "@/lib/place";
+import { useUploadQueue } from "@/lib/useUploadQueue";
+import { ImageQueue } from "@/components/ImageQueue";
 import { api, errMsg } from "@/lib/nidofy";
 import { queryClient } from "@/lib/queryClient";
 import { CATEGORY_LABELS, CATEGORY_STYLES, EXAM_LABELS, fmtAgo } from "@/lib/format";
@@ -123,49 +126,70 @@ export function ChapterDialog({ open, onOpenChange, subjectId, initial }: {
   );
 }
 
-const DOC_ACCEPT = ".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,.md,.csv,.doc,.docx,.ppt,.pptx,.xls,.xlsx";
+export const DOC_ACCEPT = ".jpg,.jpeg,.png,.webp,.gif,.pdf,.txt,.md,.csv,.doc,.docx,.ppt,.pptx,.xls,.xlsx";
 
-export function MaterialDialog({ open, onOpenChange, chapterId, initial }: {
-  open: boolean; onOpenChange: (o: boolean) => void; chapterId: number; initial?: Material;
+export function MaterialDialog({ open, onOpenChange, chapterId, subjectId, initial }: {
+  open: boolean; onOpenChange: (o: boolean) => void; chapterId: number; subjectId: number; initial?: Material;
 }) {
+  const startCoverage = (): Coverage => {
+    if (!initial) return { [subjectId]: [chapterId] };
+    const c: Coverage = {};
+    initial.chapters.forEach((x) => (c[x.subjectId] ??= []).push(x.id));
+    return c;
+  };
+  const [coverage, setCoverage] = useState<Coverage>(startCoverage);
+  const queue = useUploadQueue({ material: true });
   const [title, setTitle] = useState(initial?.title ?? "");
   const [category, setCategory] = useState<string>(initial?.category ?? "NOTES");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [text, setText] = useState(initial?.textContent ?? "");
-  const [files, setFiles] = useState<File[]>([]);
   const { pending, run } = useSubmit(() => {
     onOpenChange(false);
     if (!initial) {
-      setTitle(""); setDescription(""); setText(""); setFiles([]);
+      setTitle(""); setDescription(""); setText(""); setCoverage(startCoverage()); queue.reset();
     }
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!initial && !files.length && !text.trim()) {
+    if (!initial && !queue.items.length && !text.trim()) {
       toast.error("Add at least one file or some text.");
       return;
     }
-    if (initial) {
-      void run(() => api.put(`/materials/${initial.id}`, { title: title.trim(), description: description.trim() || null, textContent: text || null, category }), "Material updated");
+    if (Object.values(coverage).some((ids) => !ids.length) || !Object.keys(coverage).length) {
+      toast.error("Pick a chapter in each ticked subject, or untick it.");
       return;
     }
-    const fd = new FormData();
-    fd.append("title", title.trim());
-    fd.append("category", category);
-    if (description.trim()) fd.append("description", description.trim());
-    if (text.trim()) fd.append("textContent", text);
-    files.forEach((f) => fd.append("files", f));
-    void run(() => api.form(`/chapters/${chapterId}/materials`, fd), "Uploaded. Thanks for sharing!");
+    const chapterIds = Object.values(coverage).flat();
+    if (initial) {
+      void run(() => api.put(`/materials/${initial.id}`, { title: title.trim(), description: description.trim() || null, textContent: text || null, category, chapterIds }), "Material updated");
+      return;
+    }
+    if (!queue.ready) {
+      toast.error("Wait for uploads to finish, and retry or remove failed ones.");
+      return;
+    }
+    queue.hold(true);
+    void run(async () => {
+      try {
+        await api.post(`/chapters/${chapterIds[0]}/materials`, {
+          title: title.trim(), category, description: description.trim() || null, textContent: text.trim() ? text : null,
+          fileIds: queue.fileIds, chapterIds,
+        });
+      } catch (err) {
+        queue.hold(false);
+        throw err;
+      }
+    }, "Uploaded. Thanks for sharing!");
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" data-testid="material-dialog">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="material-dialog">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{initial ? "Edit material" : "Upload material"}</DialogTitle>
-            {!initial && <DialogDescription>Attach files (images, PDFs, docs; up to 20) and/or type the content.</DialogDescription>}
+            {!initial && <DialogDescription>Attach files (images, PDFs, docs; up to 100) and/or type the content.</DialogDescription>}
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-[1fr_160px]">
             <FormRow label="Title"><Input required value={title} onChange={(e) => setTitle(e.target.value)} data-testid="material-title-input" /></FormRow>
@@ -176,12 +200,15 @@ export function MaterialDialog({ open, onOpenChange, chapterId, initial }: {
             <Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type notes or the worked sum here…" className="font-mono text-[13px]" data-testid="material-text-input" />
           </FormRow>
           {!initial && (
-            <FormRow label="Files" hint="Max 15 MB per image, 25 MB per document.">
-              <Input type="file" multiple accept={DOC_ACCEPT} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} data-testid="material-files-input" />
-            </FormRow>
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">Files</p>
+              <ImageQueue queue={queue} accept={DOC_ACCEPT} testid="material-files" />
+              <p className="text-xs text-muted-foreground">Max 15 MB per image, 25 MB per document.</p>
+            </div>
           )}
+          <CoveragePicker value={coverage} onChange={setCoverage} testid="material-coverage" />
           <DialogFooter>
-            <Button type="submit" disabled={pending || !title.trim()} data-testid="material-save-button">{pending && <Loader2 className="animate-spin" />} {initial ? "Save" : "Upload"}</Button>
+            <Button type="submit" disabled={pending || !title.trim() || queue.uploading > 0 || queue.failed > 0} data-testid="material-save-button">{pending && <Loader2 className="animate-spin" />} {initial ? "Save" : queue.uploading > 0 ? `Uploading ${queue.uploading}…` : "Submit"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -245,7 +272,7 @@ export function MaterialRow({ m, showPlace = true }: { m: Material; showPlace?: 
         </div>
         {m.description && <div className="truncate text-sm text-muted-foreground">{m.description}</div>}
         <div className="mt-0.5 text-xs text-muted-foreground">
-          {showPlace && <>{m.subjectName} · {m.chapterTitle} · </>}
+          {showPlace && <>{placeLabel(m)} · </>}
           {m.files.length} file{m.files.length === 1 ? "" : "s"}{m.hasText ? " + text" : ""} · by {displayName(m.uploadedBy)} · {fmtAgo(m.createdAt)}
         </div>
       </div>

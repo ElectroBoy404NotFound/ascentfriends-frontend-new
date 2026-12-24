@@ -70,7 +70,7 @@ export default function ChapterDetail() {
         )}
       </Panel>
       {list.data && <Pager page={page} totalPages={list.data.totalPages} onPage={setPage} />}
-      <MaterialDialog open={upload} onOpenChange={setUpload} chapterId={c.id} />
+      <MaterialDialog key={c.id} subjectId={c.subjectId} open={upload} onOpenChange={setUpload} chapterId={c.id} />
     </>
   );
 }
